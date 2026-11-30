@@ -106,7 +106,9 @@ func (h *history) update(id int64, fn func(*Job)) (Job, error) {
 		return Job{}, nil
 	}
 	fn(&h.jobs[i])
-	return h.jobs[i], h.save()
+	// Saving prunes the slice, so keep the updated job before its index changes.
+	job := h.jobs[i]
+	return job, h.save()
 }
 
 func (h *history) prune() {
