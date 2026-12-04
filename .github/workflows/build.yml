@@ -226,7 +226,12 @@ jobs:
             exit 0
           fi
           NAME="smoke-${GITHUB_RUN_ID}"
-          cleanup() { docker logs gr-live 2>&1 | tail -40 || true; docker rm -f gr-live >/dev/null 2>&1 || true; }
+          # A stop lets the service deregister its runners, a bare rm -f leaves them in the test repositories.
+          cleanup() {
+            docker logs gr-live 2>&1 | tail -40 || true
+            docker stop -t 60 gr-live >/dev/null 2>&1 || true
+            docker rm -f gr-live >/dev/null 2>&1 || true
+          }
           trap cleanup EXIT
           docker run -d --name gr-live -p 127.0.0.1:18080:8080 -e ACCESS_TOKEN="${TOKEN}" -e RUNNER_REPOS="${REPOS}" \
             -e RUNNER_NAME="${NAME}" -e LABELS="${NAME}" -e NO_DEFAULT_LABELS=true github-runner:smoke-amd64 >/dev/null
