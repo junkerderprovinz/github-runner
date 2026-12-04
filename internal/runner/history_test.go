@@ -1,6 +1,8 @@
 package runner
 
 import (
+	"errors"
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -99,6 +101,164 @@ func TestExpectedDurationIsTheMedianOfEarlierPassedRuns(t *testing.T) {
 	other, _ := h.start("you/backend", "build", at)
 	if other.Expected != 0 {
 		t.Errorf("another repository borrowed the estimate: %d", other.Expected)
+	}
+}
+
+func TestHistoryUpdateReturnsTheUpdatedJobAfterPruning(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		expired int
+		later   bool
+	}{
+		{"last_job", 1, false},
+		{"last_job_multiple_expired", 2, false},
+		{"followed_by_job", 1, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			now := t0
+			path := filepath.Join(t.TempDir(), "history.json")
+			h, err := openHistory(path, func() time.Time { return now })
+			if err != nil {
+				t.Fatal(err)
+			}
+			for range tc.expired {
+				j, err := h.start("you/website", "old", now)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if _, err := h.update(j.ID, func(j *Job) { j.Ended, j.Result = now, Passed }); err != nil {
+					t.Fatal(err)
+				}
+			}
+			now = t0.Add(47 * time.Hour)
+			current, err := h.start("you/website", "build", now)
+			if err != nil {
+				t.Fatal(err)
+			}
+			wantJobs := 1
+			var later Job
+			if tc.later {
+				later, err = h.start("you/website", "test", now)
+				if err != nil {
+					t.Fatal(err)
+				}
+				wantJobs++
+			}
+
+			now = t0.Add(Keep + time.Hour)
+			want := current
+			want.Ended, want.Result = now, Passed
+			got, err := h.update(current.ID, func(j *Job) { j.Ended, j.Result = now, Passed })
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got != want {
+				t.Errorf("updated job = %+v, want %+v", got, want)
+			}
+			jobs := h.all()
+			if len(jobs) != wantJobs || jobs[0] != want {
+				t.Fatalf("jobs after pruning = %+v", jobs)
+			}
+			if tc.later && jobs[1] != later {
+				t.Errorf("later job was changed: %+v", jobs[1])
+			}
+			again, err := openHistory(path, fixed(now))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if saved := again.all(); len(saved) != wantJobs || saved[0] != want {
+				t.Errorf("saved jobs = %+v", saved)
+			}
+		})
+	}
+}
+
+func TestHistoryUpdateReturnsTheJobWhenItIsPruned(t *testing.T) {
+	now := t0
+	path := filepath.Join(t.TempDir(), "history.json")
+	h, err := openHistory(path, func() time.Time { return now })
+	if err != nil {
+		t.Fatal(err)
+	}
+	j, err := h.start("you/website", "build", now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now = t0.Add(Keep + time.Hour)
+	want := j
+	want.Workflow = "CI"
+	got, err := h.update(j.ID, func(j *Job) { j.Workflow = "CI" })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != want {
+		t.Errorf("updated job = %+v, want %+v", got, want)
+	}
+	if jobs := h.all(); len(jobs) != 0 {
+		t.Errorf("expired job was kept: %+v", jobs)
+	}
+	again, err := openHistory(path, fixed(now))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if jobs := again.all(); len(jobs) != 0 {
+		t.Errorf("expired job was saved: %+v", jobs)
+	}
+}
+
+func TestHistoryUpdateReturnsTheJobWhenSaveFails(t *testing.T) {
+	now := t0
+	path := filepath.Join(t.TempDir(), "history.json")
+	h, err := openHistory(path, func() time.Time { return now })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.start("you/website", "old", now); err != nil {
+		t.Fatal(err)
+	}
+	now = t0.Add(47 * time.Hour)
+	j, err := h.start("you/website", "build", now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(path, 0700); err != nil {
+		t.Fatal(err)
+	}
+
+	now = t0.Add(Keep + time.Hour)
+	want := j
+	want.Ended, want.Result = now, Passed
+	got, err := h.update(j.ID, func(j *Job) { j.Ended, j.Result = now, Passed })
+	var renameErr *os.LinkError
+	if !errors.As(err, &renameErr) || renameErr.Op != "rename" {
+		t.Errorf("save error = %v, want rename error", err)
+	}
+	if got != want {
+		t.Errorf("updated job = %+v, want %+v", got, want)
+	}
+	if jobs := h.all(); len(jobs) != 1 || jobs[0] != want {
+		t.Errorf("jobs after failed save = %+v", jobs)
+	}
+}
+
+func TestHistoryUpdateOfMissingJobDoesNothing(t *testing.T) {
+	h, err := openHistory(filepath.Join(t.TempDir(), "history.json"), fixed(t0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	j, err := h.start("you/website", "build", t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := h.update(j.ID+1, func(*Job) { t.Fatal("updated a missing job") })
+	if err != nil || got != (Job{}) {
+		t.Errorf("missing job update = %+v, %v", got, err)
+	}
+	if jobs := h.all(); len(jobs) != 1 || jobs[0] != j {
+		t.Errorf("history changed: %+v", jobs)
 	}
 }
 
