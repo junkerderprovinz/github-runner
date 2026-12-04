@@ -78,6 +78,9 @@ func run(configDir, api string, paths runner.Paths) error {
 		sup.Say("%s", n)
 	}
 	followDockerSocket()
+	if group := joinKVM(); group != "" {
+		sup.Say("The runner user may use /dev/kvm as a member of the group %s.", group)
+	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
@@ -118,6 +121,28 @@ func followDockerSocket() {
 		return
 	}
 	exec.Command("groupmod", "-g", strings.TrimSpace(string(gid)), "docker").Run()
+}
+
+// joinKVM adds the runner user to the group that owns a mapped /dev/kvm and
+// returns its name. gosu takes the groups from /etc/group, so a --group-add
+// on the container does not reach the runners.
+func joinKVM() string {
+	out, err := exec.Command("stat", "-c", "%g", "/dev/kvm").Output()
+	gid := strings.TrimSpace(string(out))
+	// The root group would open far more than the device.
+	if err != nil || gid == "0" {
+		return ""
+	}
+	group := "kvm"
+	if line, err := exec.Command("getent", "group", gid).Output(); err == nil {
+		group, _, _ = strings.Cut(string(line), ":")
+	} else if exec.Command("groupmod", "-g", gid, "kvm").Run() != nil {
+		exec.Command("groupadd", "-g", gid, "kvm").Run()
+	}
+	if exec.Command("usermod", "-aG", group, "runner").Run() != nil {
+		return ""
+	}
+	return group
 }
 
 // health is the container's health check: healthy while every repository

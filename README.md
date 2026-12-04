@@ -101,6 +101,7 @@ The repository names in these pictures are made up.
 - **A password if you want one.** Nothing is locked until you set a password in the settings. After that the page asks for it, and each wrong try in a row is answered a little later, up to ten seconds, while the right password always gets through.
 - **Docker in your jobs.** Mount the Docker socket and the runners can build images and start containers, as in GitHub's own runners.
 - **Root or not.** The runners run as root by default, like the upstream image. With `RUN_AS_ROOT=false` they run as the unprivileged `runner` user.
+- **Android emulators.** Pass `/dev/kvm` to the container and the emulator for instrumented tests runs with hardware acceleration, also as the `runner` user and without privileged mode.
 - **Healthy means listening.** The health check turns red as soon as one of the listed repositories has no runner waiting for jobs.
 - **Built on [myoung34/github-runner](https://github.com/myoung34/docker-github-actions-runner).** The runner, its tools and its updates come from there. This image adds the service that runs several of them and the web interface.
 
@@ -148,6 +149,21 @@ A self-hosted runner runs whatever the workflow in that repository tells it to. 
 The web interface has no password until you set one under **Settings → Security**, so anyone who can reach port 8080 can use it, under any address. Keep the port inside your home network, or set a password before you put it behind a reverse proxy with a public domain. Only a hash of the password is stored, and the token never leaves the container: the page shows its last four characters and nothing more.
 
 Forgot the password? Click **Forgot password?** on the sign-in page. GitHub-Runner writes a code to its container log (on Unraid: Docker tab, the GitHub-Runner icon, **Logs**) that is valid for 10 minutes. Type it in with a new password, and every other session ends. Anyone who can read the container log can reset the password this way: root on the server, a log viewer such as Dozzle, any container with the Docker socket (read-only is enough) and any tool that forwards container logs.
+
+### Android emulators
+
+Add `--device /dev/kvm` to the command above. On Unraid, click **Add another Path, Port, Variable, Label or Device**, pick **Device** and enter `/dev/kvm`. At every start the `runner` user joins the group that owns the device, so the emulator works with `RUN_AS_ROOT=false` as well.
+
+The work folders and the home folder live inside the container and are gone whenever it is recreated, as on every update. Keep the Android SDK and the Gradle caches in a folder of your own and point the tools at it:
+
+```sh
+  -v /srv/github-runner/cache:/cache \
+  -e ANDROID_HOME=/cache/android-sdk \
+  -e ANDROID_SDK_ROOT=/cache/android-sdk \
+  -e GRADLE_USER_HOME=/cache/gradle \
+```
+
+The jobs see these variables, so `sdkmanager`, `android-actions/setup-android` and Gradle install into that folder once and find everything there on the next run. With `RUN_AS_ROOT=false` the `runner` user (uid 1001) needs write access to it.
 
 ### Other Docker hosts
 
