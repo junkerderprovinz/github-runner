@@ -100,7 +100,7 @@ The repository names in these pictures are made up.
 - **Clear messages.** A missing token or an empty list keeps the container waiting with one line in the log that says what is missing. Fill it in on the web interface.
 - **A password if you want one.** Nothing is locked until you set a password in the settings. After that the page asks for it, and each wrong try in a row is answered a little later, up to ten seconds, while the right password always gets through.
 - **Docker in your jobs.** Mount the Docker socket and the runners can build images and start containers, as in GitHub's own runners.
-- **Root or not.** The runners run as root by default, like the upstream image. With `RUN_AS_ROOT=false` they run as the unprivileged `runner` user.
+- **Root or not.** The runners run as root by default, like the upstream image. With `RUN_AS_ROOT=false` they run as the unprivileged `runner` user. `RUN_AS_ROOT=false` does not keep jobs away from the token: like the upstream image, the `runner` user may use sudo without a password, and with the Docker socket mapped it controls the host's Docker as well. Only run workflows you trust.
 - **Android emulators.** Pass `/dev/kvm` to the container and the emulator for instrumented tests runs with hardware acceleration, also as the `runner` user and without privileged mode.
 - **Healthy means listening.** The health check turns red as soon as one of the listed repositories has no runner waiting for jobs.
 - **Built on [myoung34/github-runner](https://github.com/myoung34/docker-github-actions-runner).** The runner, its tools and its updates come from there. This image adds the service that runs several of them and the web interface.
