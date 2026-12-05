@@ -209,6 +209,51 @@ jobs:
           docker rm -f gr-smoke >/dev/null
           echo "Setting checks passed."
 
+      # The emulator links against libraries a job running as the runner user
+      # cannot install, so the image has to bring them. This takes the stable
+      # emulator sdkmanager installs today, so a release that needs one more
+      # library fails here first.
+      - name: "Smoke test: the Android emulator runs as the runner user"
+        if: steps.check.outputs.skip != 'true'
+        run: |
+          set -euo pipefail
+          zip=$(curl -fsSL https://dl.google.com/android/repository/repository2-3.xml | python3 -c '
+          import sys
+          import xml.etree.ElementTree as ET
+          for p in ET.parse(sys.stdin).getroot().iter("remotePackage"):
+              if p.get("path") == "emulator" and p.find("channelRef").get("ref") == "channel-0":
+                  for a in p.iter("archive"):
+                      if a.findtext("host-os") == "linux" and a.findtext("host-arch") in (None, "x64"):
+                          print(a.findtext("complete/url"))
+                          sys.exit()
+          sys.exit("no stable emulator for linux x64")
+          ')
+          echo "Emulator: ${zip}"
+          curl -fsSL -o "${RUNNER_TEMP}/emulator.zip" "https://dl.google.com/android/repository/${zip}"
+          unzip -q "${RUNNER_TEMP}/emulator.zip" -d "${RUNNER_TEMP}/sdk"
+
+          trap 'docker rm -f gr-emu >/dev/null 2>&1 || true' EXIT
+          kvm=()
+          [ -e /dev/kvm ] && kvm=(--device /dev/kvm)
+          docker run -d --name gr-emu "${kvm[@]}" -e RUN_AS_ROOT=false -v "${RUNNER_TEMP}/sdk:/sdk" github-runner:smoke-amd64 >/dev/null
+          for _ in $(seq 1 30); do
+            grep -q "Web interface on port" <<< "$(docker logs gr-emu 2>&1)" && break
+            sleep 1
+          done
+          docker exec -u runner -e ANDROID_SDK_ROOT=/sdk gr-emu /sdk/emulator/emulator -version \
+            || { echo "::error::The emulator does not start as the runner user"; exit 1; }
+
+          if [ ${#kvm[@]} -eq 0 ]; then
+            echo "::warning::This machine has no /dev/kvm, the acceleration check is skipped"
+            exit 0
+          fi
+          docker logs gr-emu 2>&1 | grep "may use /dev/kvm as a member" \
+            || { echo "::error::The runner user did not join the group of /dev/kvm"; docker logs gr-emu; exit 1; }
+          out=$(docker exec -u runner -e ANDROID_SDK_ROOT=/sdk gr-emu /sdk/emulator/emulator -accel-check 2>&1 || true)
+          grep -q "is installed and usable" <<< "${out}" \
+            || { echo "::error::KVM is not usable for the runner user"; echo "${out}"; exit 1; }
+          echo "The emulator runs as the runner user, with KVM."
+
       # Registers a runner in each test repository, waits until GitHub shows
       # them online, removes one and adds it again through the web interface's
       # API, and checks that a stop removes them all. The runners carry only the

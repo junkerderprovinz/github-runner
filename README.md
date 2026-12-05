@@ -152,7 +152,7 @@ Forgot the password? Click **Forgot password?** on the sign-in page. GitHub-Runn
 
 ### Android emulators
 
-Add `--device /dev/kvm` to the command above. On Unraid, click **Add another Path, Port, Variable, Label or Device**, pick **Device** and enter `/dev/kvm`. At every start the `runner` user joins the group that owns the device, so the emulator works with `RUN_AS_ROOT=false` as well.
+Add `--device /dev/kvm` to the command above. On Unraid, click **Add another Path, Port, Variable, Label or Device**, pick **Device** and enter `/dev/kvm`. At every start the `runner` user joins the group that owns the device, so the emulator works with `RUN_AS_ROOT=false` as well. The image already has the libraries the emulator needs, so a job only has to install the emulator itself, with `sdkmanager emulator` or `android-actions/setup-android`.
 
 The work folders and the home folder live inside the container and are gone whenever it is recreated, as on every update. Keep the Android SDK and the Gradle caches in a folder of your own and point the tools at it:
 

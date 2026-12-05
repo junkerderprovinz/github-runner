@@ -49,6 +49,18 @@ LABEL org.opencontainers.image.title="GitHub-Runner" \
 
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
+# The Android emulator links against X11, Qt's xcb and audio libraries even
+# with -no-window. A job running as the runner user cannot install them.
+RUN apt-get update \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+      libasound2t64 libdbus-1-3 libdrm2 libfontconfig1 libice6 libnss3 \
+      libpng16-16t64 libpulse0 libsm6 libvulkan1 libx11-6 libx11-xcb1 libxcb1 \
+      libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 \
+      libxcb-render-util0 libxcb-shape0 libxcb-shm0 libxcb-xfixes0 libxcb-xinerama0 \
+      libxcb-xkb1 libxcomposite1 libxcursor1 libxext6 libxi6 libxkbcommon0 \
+      libxkbcommon-x11-0 libxkbfile1 libxrandr2 libxrender1 libxtst6 \
+ && rm -rf /var/lib/apt/lists/*
+
 # CR is stripped so a Windows checkout cannot break the init-log banner.
 COPY .github/assets/banner-raw.txt /usr/local/share/banner-raw.txt
 RUN tr -d '\r' < /usr/local/share/banner-raw.txt > /usr/local/share/banner.txt
