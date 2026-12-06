@@ -161,9 +161,10 @@ The work folders and the home folder live inside the container and are gone when
   -e ANDROID_HOME=/cache/android-sdk \
   -e ANDROID_SDK_ROOT=/cache/android-sdk \
   -e GRADLE_USER_HOME=/cache/gradle \
+  -e ANDROID_USER_HOME=/cache/android \
 ```
 
-The jobs see these variables, so `sdkmanager`, `android-actions/setup-android` and Gradle install into that folder once and find everything there on the next run. With `RUN_AS_ROOT=false` the `runner` user (uid 1001) needs write access to it.
+The jobs see these variables, so `sdkmanager`, `android-actions/setup-android` and Gradle install into that folder once and find everything there on the next run. `ANDROID_USER_HOME` keeps the emulators you create (the AVDs) there as well. With `RUN_AS_ROOT=false`, GitHub-Runner gives `/cache` to the `runner` user before a runner starts, so a new folder needs no `chown`. It only touches `/cache`: `/config`, which holds the token, stays root's.
 
 ### Other Docker hosts
 

@@ -35,6 +35,7 @@ func main() {
 	home := flag.String("runner-home", "/actions-runner", "the runner each repository gets a copy of")
 	runners := flag.String("runners", "/runners", "folder for the copies")
 	work := flag.String("work", "/tmp/runner-work", "folder for the jobs' work folders")
+	cache := flag.String("cache", "/cache", "folder the jobs keep their caches in, handed to the runner user")
 	api := flag.String("api", "https://api.github.com", "GitHub API")
 	banner := flag.String("banner", "/usr/local/bin/print-banner.sh", "script that prints the init banner")
 	flag.Parse()
@@ -43,7 +44,7 @@ func main() {
 	art.Stdout, art.Stderr = os.Stdout, os.Stderr
 	art.Run()
 	if err := run(*configDir, *api, runner.Paths{
-		Home: *home, Runners: *runners, Work: *work,
+		Home: *home, Runners: *runners, Work: *work, Cache: *cache,
 		History: filepath.Join(*configDir, "history.json"),
 	}); err != nil {
 		fmt.Printf("[github-runner] ERROR: %v\n", err)

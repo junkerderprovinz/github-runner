@@ -254,6 +254,29 @@ jobs:
             || { echo "::error::KVM is not usable for the runner user"; echo "${out}"; exit 1; }
           echo "The emulator runs as the runner user, with KVM."
 
+      # A bind mount Docker creates is root's. With RUN_AS_ROOT=false the
+      # service hands /cache to the runner user before a runner starts, and
+      # leaves the token in /config to root. The rejected token stops the
+      # runner after that step.
+      - name: "Smoke test: the runner user gets the cache"
+        if: steps.check.outputs.skip != 'true'
+        run: |
+          set -euo pipefail
+          cache="${RUNNER_TEMP}/cache"
+          trap 'docker rm -f gr-cache >/dev/null 2>&1 || true; sudo rm -rf "${cache}"' EXIT
+          sudo mkdir -p "${cache}/gradle"
+          sudo touch "${cache}/gradle/left-by-root"
+          docker run -d --name gr-cache -e RUN_AS_ROOT=false -e ACCESS_TOKEN=invalid -e RUNNER_REPOS=octocat/Hello-World             -v "${cache}:/cache" github-runner:smoke-amd64 >/dev/null
+          for _ in $(seq 1 30); do
+            docker exec -u runner gr-cache test -O /cache/gradle/left-by-root 2>/dev/null && break
+            sleep 1
+          done
+          docker exec -u runner gr-cache sh -c 'test -O /cache/gradle/left-by-root && touch /cache/new'             || { echo "::error::The runner user cannot write to /cache"; docker logs gr-cache; sudo ls -lnR "${cache}"; exit 1; }
+          if docker exec -u runner gr-cache cat /config/config.json >/dev/null 2>&1; then
+            echo "::error::The runner user can read the token in /config/config.json"; exit 1
+          fi
+          echo "The runner user owns /cache and still cannot read the token."
+
       # Registers a runner in each test repository, waits until GitHub shows
       # them online, removes one and adds it again through the web interface's
       # API, and checks that a stop removes them all. The runners carry only the

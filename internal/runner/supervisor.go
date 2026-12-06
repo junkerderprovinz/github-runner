@@ -72,6 +72,7 @@ type Paths struct {
 	Runners string
 	Work    string
 	History string
+	Cache   string
 }
 
 type kick int
@@ -388,7 +389,7 @@ func (s *Supervisor) register(ctx context.Context, r *runner) error {
 }
 
 // prepare gives the repository its own copy of the runner and a work folder,
-// owned by the user the runner runs as.
+// owned by the user the runner runs as, and hands that user the cache.
 func (s *Supervisor) prepare(ctx context.Context, r *runner, asRoot bool) error {
 	if _, err := os.Stat(r.dir); errors.Is(err, fs.ErrNotExist) {
 		if out, err := exec.CommandContext(ctx, "cp", "-a", s.paths.Home, r.dir).CombinedOutput(); err != nil {
@@ -401,6 +402,12 @@ func (s *Supervisor) prepare(ctx context.Context, r *runner, asRoot bool) error 
 	if !asRoot {
 		if out, err := exec.CommandContext(ctx, "chown", "-R", "runner", r.dir, r.work).CombinedOutput(); err != nil {
 			return fmt.Errorf("the runner cannot be handed to the runner user: %s", bytes.TrimSpace(out))
+		}
+		err := handOver(s.paths.Cache, func(name string, args ...string) ([]byte, error) {
+			return exec.CommandContext(ctx, name, args...).CombinedOutput()
+		})
+		if err != nil {
+			s.logf(r, "fail", "%v.", err)
 		}
 	}
 	return nil
