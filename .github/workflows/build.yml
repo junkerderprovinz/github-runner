@@ -210,7 +210,8 @@ jobs:
           echo "Setting checks passed."
 
       # The emulator links against libraries a job running as the runner user
-      # cannot install, so the image has to bring them. This takes the stable
+      # cannot install, so the image has to bring them, and ip and pgrep with
+      # them. This takes the stable
       # emulator sdkmanager installs today, so a release that needs one more
       # library fails here first.
       - name: "Smoke test: the Android emulator runs as the runner user"
@@ -242,6 +243,8 @@ jobs:
           done
           docker exec -u runner -e ANDROID_SDK_ROOT=/sdk gr-emu /sdk/emulator/emulator -version \
             || { echo "::error::The emulator does not start as the runner user"; exit 1; }
+          docker exec -u runner gr-emu sh -c 'command -v ip && command -v pgrep' \
+            || { echo "::error::ip or pgrep is missing from the image"; exit 1; }
 
           if [ ${#kvm[@]} -eq 0 ]; then
             echo "::warning::This machine has no /dev/kvm, the acceleration check is skipped"
