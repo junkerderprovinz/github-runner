@@ -266,12 +266,14 @@ jobs:
           trap 'docker rm -f gr-cache >/dev/null 2>&1 || true; sudo rm -rf "${cache}"' EXIT
           sudo mkdir -p "${cache}/gradle"
           sudo touch "${cache}/gradle/left-by-root"
-          docker run -d --name gr-cache -e RUN_AS_ROOT=false -e ACCESS_TOKEN=invalid -e RUNNER_REPOS=octocat/Hello-World             -v "${cache}:/cache" github-runner:smoke-amd64 >/dev/null
+          docker run -d --name gr-cache -e RUN_AS_ROOT=false -e ACCESS_TOKEN=invalid -e RUNNER_REPOS=octocat/Hello-World \
+            -v "${cache}:/cache" github-runner:smoke-amd64 >/dev/null
           for _ in $(seq 1 30); do
             docker exec -u runner gr-cache test -O /cache/gradle/left-by-root 2>/dev/null && break
             sleep 1
           done
-          docker exec -u runner gr-cache sh -c 'test -O /cache/gradle/left-by-root && touch /cache/new'             || { echo "::error::The runner user cannot write to /cache"; docker logs gr-cache; sudo ls -lnR "${cache}"; exit 1; }
+          docker exec -u runner gr-cache sh -c 'test -O /cache/gradle/left-by-root && touch /cache/new' \
+            || { echo "::error::The runner user cannot write to /cache"; docker logs gr-cache; sudo ls -lnR "${cache}"; exit 1; }
           if docker exec -u runner gr-cache cat /config/config.json >/dev/null 2>&1; then
             echo "::error::The runner user can read the token in /config/config.json"; exit 1
           fi
