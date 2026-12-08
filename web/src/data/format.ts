@@ -8,6 +8,11 @@ export function duration(ms: number) {
   return `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`
 }
 
+export function size(bytes: number) {
+  const mb = bytes / 2 ** 20
+  return mb < 1000 ? `${Math.round(mb)} MB` : `${(mb / 1024).toFixed(1)} GB`
+}
+
 export function ago(at: number, now: number) {
   const s = Math.round((now - at) / 1000)
   if (s < 45) return 'just now'

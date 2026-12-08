@@ -49,7 +49,7 @@
 .world .a-headline { flex: 1; color: var(--band-sub); font-weight: 600; }
 .world .a-headline-alert { color: var(--band-ink); }
 .world .a-headline-alert::before { content: ''; display: inline-block; width: 10px; height: 10px; rotate: 45deg; background: #ff6b6b; margin-inline-end: .65rem; translate: 0 -1px; }
-.world .a-clock { color: var(--band-sub); font-weight: 600; font-size: 14px; }
+.world .a-clock, .world .a-memory { color: var(--band-sub); font-weight: 600; font-size: 14px; }
 .world .a-band-link { border: 0; background: none; color: var(--band-sub); font-weight: 600; }
 .world .a-band-link:hover { color: var(--band-ink); }
 .world .a-addbar { padding: 1rem 1.5rem 1.1rem; background: var(--surface); border-bottom: 1px solid var(--hair); }
@@ -261,7 +261,7 @@
 
 @media (max-width: 640px) {
   .world .a-band { gap: .75rem; padding: 0 1rem; }
-  .world .a-brand span, .world .a-clock { display: none; }
+  .world .a-brand span, .world .a-clock, .world .a-memory { display: none; }
   .world .a-band .btn-primary span { display: none; }
   .world .a-addbar { padding: 1rem; }
   .world .a-main { padding: 1rem; gap: 1rem; }

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type MouseEvent } from 'react'
 import { ArrowLeft, Plus, RotateCcw, Trash2, X } from 'lucide-react'
 import { loadLog, removeRepo, restartRunner, setRepoLabels, signOut } from './data/api'
-import { ago, clock, current, detail, duration, jobsOf, labelsOf, progress, repoName, summary, title, RESULT_WORD, STATE_WORD } from './data/format'
+import { ago, clock, current, detail, duration, jobsOf, labelsOf, progress, repoName, size, summary, title, RESULT_WORD, STATE_WORD } from './data/format'
 import { go, toast, useStore, type Job, type Repo } from './data/store'
 import { AddForm } from './ui/AddForm'
 import { Button, Logo, TagInput, morph } from './ui/kit'
@@ -30,7 +30,7 @@ export function LineMap() {
 }
 
 function Band({ section }: { section: 'lines' | 'settings' }) {
-  const { now, repos, settings, connected } = useStore()
+  const { now, repos, settings, connected, memory } = useStore()
   const [adding, setAdding] = useState(false)
   const sum = summary(repos, settings, connected)
   return (
@@ -49,6 +49,11 @@ function Band({ section }: { section: 'lines' | 'settings' }) {
           </a>
         </nav>
         <p className={sum.alert ? 'a-headline a-headline-alert' : 'a-headline'}>{sum.head}</p>
+        {memory && (
+          <span className="a-memory num" title="Memory in use, without the file cache, and the most the container may use">
+            RAM {size(memory.used)} of {size(memory.limit)}
+          </span>
+        )}
         <time className="a-clock">{clock(now, false)}</time>
         {settings.password && (
           <button type="button" className="a-band-link" onClick={() => signOut().catch(failed)}>

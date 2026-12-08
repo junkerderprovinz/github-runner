@@ -1,6 +1,7 @@
 package server
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"io"
@@ -18,6 +19,7 @@ import (
 
 	"github.com/junkerderprovinz/github-runner/internal/config"
 	"github.com/junkerderprovinz/github-runner/internal/github"
+	"github.com/junkerderprovinz/github-runner/internal/meminfo"
 	"github.com/junkerderprovinz/github-runner/internal/runner"
 )
 
@@ -578,4 +580,44 @@ func TestPasswordHashes(t *testing.T) {
 	if h == hashPassword("correct horse") {
 		t.Error("two hashes of one password are equal, the salt is missing")
 	}
+}
+
+func withMemory(u meminfo.Usage, err error) func(*Server) {
+	return func(s *Server) { s.memory = func() (meminfo.Usage, error) { return u, err } }
+}
+
+func TestTheStateCarriesTheMemoryInUse(t *testing.T) {
+	s := newSite(t, nil, withMemory(meminfo.Usage{Used: 100, Limit: 1000}, nil))
+	if _, body := call(t, client(t), "GET", s.url+"/api/state", ""); !strings.Contains(body, `"memory":{"used":100,"limit":1000}`) {
+		t.Fatal(body)
+	}
+}
+
+func TestWithoutCgroupFiguresTheStateLeavesMemoryOut(t *testing.T) {
+	s := newSite(t, nil, withMemory(meminfo.Usage{}, os.ErrNotExist))
+	if _, body := call(t, client(t), "GET", s.url+"/api/state", ""); strings.Contains(body, `"memory"`) {
+		t.Fatal(body)
+	}
+}
+
+func TestTheEventStreamOpensWithTheMemoryInUse(t *testing.T) {
+	s := newSite(t, nil, withMemory(meminfo.Usage{Used: 100, Limit: 1000}, nil))
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	req, _ := http.NewRequestWithContext(ctx, "GET", s.url+"/api/events", nil)
+	resp, err := client(t).Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	lines := bufio.NewScanner(resp.Body)
+	for lines.Scan() {
+		if lines.Text() == "event: memory" && lines.Scan() {
+			if got := lines.Text(); got != `data: {"used":100,"limit":1000}` {
+				t.Fatal(got)
+			}
+			return
+		}
+	}
+	t.Fatal("no memory event before the stream ended")
 }

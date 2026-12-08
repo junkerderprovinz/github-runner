@@ -6,8 +6,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"net/http"
+	"os"
 	"slices"
 	"strings"
 	"sync"
@@ -15,6 +17,7 @@ import (
 
 	"github.com/junkerderprovinz/github-runner/internal/config"
 	"github.com/junkerderprovinz/github-runner/internal/github"
+	"github.com/junkerderprovinz/github-runner/internal/meminfo"
 	"github.com/junkerderprovinz/github-runner/internal/runner"
 )
 
@@ -32,10 +35,11 @@ type Server struct {
 	reset    resetCode
 	now      func() time.Time
 	sleep    func(time.Duration)
+	memory   func() (meminfo.Usage, error)
 }
 
 func New(cfg *config.Store, sup *runner.Supervisor, gh TokenSource, ui fs.FS, version string) *Server {
-	return &Server{cfg: cfg, sup: sup, gh: gh, ui: ui, version: version, sessions: newSessions(), now: time.Now, sleep: time.Sleep}
+	return &Server{cfg: cfg, sup: sup, gh: gh, ui: ui, version: version, sessions: newSessions(), now: time.Now, sleep: time.Sleep, memory: readMemory}
 }
 
 func (s *Server) Handler() http.Handler {
@@ -183,15 +187,21 @@ func viewSettings(c config.Config) settingsView {
 	return settingsView{Settings: c.Settings, Token: describeToken(c.Token), Password: c.PasswordHash != ""}
 }
 
+func readMemory() (meminfo.Usage, error) { return meminfo.Read(os.DirFS("/")) }
+
 func (s *Server) state(w http.ResponseWriter, r *http.Request) {
-	reply(w, http.StatusOK, map[string]any{
+	state := map[string]any{
 		"version":       s.version,
 		"runnerVersion": s.sup.RunnerVersion(),
 		"now":           s.now(),
 		"settings":      viewSettings(s.cfg.Get()),
 		"repos":         s.sup.States(),
 		"jobs":          s.sup.Jobs(),
-	})
+	}
+	if m, err := s.memory(); err == nil {
+		state["memory"] = m
+	}
+	reply(w, http.StatusOK, state)
 }
 
 func (s *Server) events(w http.ResponseWriter, r *http.Request) {
@@ -202,13 +212,18 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 	events, stop := s.sup.Subscribe()
 	defer stop()
 	fmt.Fprint(w, "retry: 3000\n\n")
+	s.sendMemory(w)
 	rc.Flush()
 	ping := time.NewTicker(25 * time.Second)
 	defer ping.Stop()
+	memory := time.NewTicker(5 * time.Second)
+	defer memory.Stop()
 	for {
 		select {
 		case <-r.Context().Done():
 			return
+		case <-memory.C:
+			s.sendMemory(w)
 		case <-ping.C:
 			// A password set since the stream opened closes it.
 			if s.locked() && !s.sessions.valid(r) {
@@ -228,6 +243,15 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 		if rc.Flush() != nil {
 			return
 		}
+	}
+}
+
+// sendMemory sends nothing where the cgroup has no figures, and the page
+// then shows none.
+func (s *Server) sendMemory(w io.Writer) {
+	if m, err := s.memory(); err == nil {
+		data, _ := json.Marshal(m)
+		fmt.Fprintf(w, "event: memory\ndata: %s\n\n", data)
 	}
 }
 

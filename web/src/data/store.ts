@@ -50,6 +50,11 @@ export interface Settings {
   password: boolean
 }
 
+export interface Memory {
+  used: number
+  limit: number
+}
+
 export interface Toast {
   id: number
   text: string
@@ -68,6 +73,7 @@ export interface State {
   settings: Settings
   version: string
   runnerVersion: string
+  memory?: Memory
   theme: Theme
   motion: Motion
   toasts: Toast[]

@@ -1,4 +1,4 @@
-import { nextId, serverTime, set, setSkew, toast, type Job, type LogLine, type Repo, type Settings } from './store'
+import { nextId, serverTime, set, setSkew, toast, type Job, type LogLine, type Memory, type Repo, type Settings } from './store'
 
 interface WireJob {
   id: number
@@ -81,9 +81,9 @@ function lock() {
 }
 
 async function load() {
-  const s = await call<{ version: string; runnerVersion: string; now: string; settings: Settings; repos: WireRepo[]; jobs: WireJob[] }>('GET', 'state')
+  const s = await call<{ version: string; runnerVersion: string; now: string; settings: Settings; repos: WireRepo[]; jobs: WireJob[]; memory?: Memory }>('GET', 'state')
   setSkew(s.now)
-  set({ phase: 'ready', version: s.version, runnerVersion: s.runnerVersion, settings: s.settings, repos: s.repos.map(toRepo), jobs: s.jobs.map(toJob), logs: {} })
+  set({ phase: 'ready', version: s.version, runnerVersion: s.runnerVersion, settings: s.settings, repos: s.repos.map(toRepo), jobs: s.jobs.map(toJob), logs: {}, memory: s.memory })
 }
 
 function upsertJob(job: Job) {
@@ -121,6 +121,7 @@ function listen() {
     set((s) => (s.logs[repo] ? { logs: { ...s.logs, [repo]: [...s.logs[repo], toLine(line)].slice(-500) } } : {}))
   })
   events.addEventListener('settings', (e) => set({ settings: JSON.parse(e.data) }))
+  events.addEventListener('memory', (e) => set({ memory: JSON.parse(e.data) }))
 }
 
 export async function start() {
