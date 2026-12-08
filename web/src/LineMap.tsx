@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties, type MouseEvent } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type MouseEvent } from 'react'
 import { ArrowLeft, Plus, RotateCcw, Trash2, X } from 'lucide-react'
 import { loadLog, removeRepo, restartRunner, setRepoLabels, signOut } from './data/api'
 import { ago, clock, current, detail, duration, jobsOf, labelsOf, progress, repoName, summary, title, RESULT_WORD, STATE_WORD } from './data/format'
@@ -208,11 +208,32 @@ function Timeline() {
   )
 }
 
+const EDGE = 8
+
+// A tip centred on a stop near either end of the lane would reach past the window and make it scroll.
+function keepInWindow(tip: HTMLElement) {
+  tip.style.removeProperty('--shift')
+  const r = tip.getBoundingClientRect()
+  const room = document.documentElement.clientWidth - EDGE
+  const shift = r.left < EDGE ? EDGE - r.left : r.right > room ? room - r.right : 0
+  // The hovered stop scales up, and the tip inside it with it.
+  tip.style.setProperty('--shift', `${shift / (r.width / tip.offsetWidth)}px`)
+}
+
 function Stop({ job, left }: { job: Job; left: string }) {
   const result = job.result ?? 'cancelled'
+  const tip = useRef<HTMLSpanElement>(null)
+  const fit = () => keepInWindow(tip.current!)
   return (
-    <span className={`a-stop a-stop-${result}`} style={{ left }} tabIndex={0} aria-label={`${title(job)}, ${RESULT_WORD[result]}, ${duration(job.ended! - job.started)}`}>
-      <span className="a-tip" role="tooltip">
+    <span
+      className={`a-stop a-stop-${result}`}
+      style={{ left }}
+      tabIndex={0}
+      aria-label={`${title(job)}, ${RESULT_WORD[result]}, ${duration(job.ended! - job.started)}`}
+      onPointerEnter={fit}
+      onFocus={fit}
+    >
+      <span className="a-tip" role="tooltip" ref={tip}>
         <strong>{title(job)}</strong>
         <span>
           {RESULT_WORD[result]} in {duration(job.ended! - job.started)}, {clock(job.ended!, false)}
