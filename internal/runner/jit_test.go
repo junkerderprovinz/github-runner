@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -14,6 +15,7 @@ const jitScript = `#!/bin/bash
 echo "args $*" > ../seen
 echo "hook $ACTIONS_RUNNER_HOOK_JOB_STARTED" >> ../seen
 echo "nice $(nice)" >> ../seen
+echo "cpus $(nproc)" >> ../seen
 env | sed 's/^/env /' >> ../seen
 echo "2026-12-01 10:00:00Z: Listening for Jobs"
 echo "2026-12-01 10:00:01Z: Running job: e2e"
@@ -39,6 +41,9 @@ func TestAJITRunnerRunsOneJob(t *testing.T) {
 		if !strings.Contains(string(seen), want) {
 			t.Errorf("run.sh saw\n%s\nlacking %q", seen, want)
 		}
+	}
+	if n := runtime.NumCPU(); n > 4 && !strings.Contains(string(seen), "cpus 4\n") {
+		t.Errorf("run.sh saw %d CPUs, want 4:\n%s", n, seen)
 	}
 	if _, err := os.Stat(filepath.Join(root, "runner")); !os.IsNotExist(err) {
 		t.Error("the runner copy is still there after the job")
@@ -106,5 +111,13 @@ func TestStoppingAJITRunnerEndsIt(t *testing.T) {
 	case <-done:
 	case <-time.After(5 * time.Second):
 		t.Fatal("the runner kept running")
+	}
+}
+
+func TestAJITJobKeepsToTheLastFourCPUs(t *testing.T) {
+	for n, want := range map[int]string{1: "", 4: "", 6: "2-5", 32: "28-31"} {
+		if got := jobCPUs(n); got != want {
+			t.Errorf("jobCPUs(%d) = %q, want %q", n, got, want)
+		}
 	}
 }

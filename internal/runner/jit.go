@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"os/user"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -123,7 +124,13 @@ func (s *Supervisor) freshCopy(ctx context.Context, root, dir string, acct *acco
 // so a job never sees the token or the settings the container was started
 // with.
 func (s *Supervisor) jitCommand(dir, config string, acct *account) *exec.Cmd {
-	cmd := exec.Command("nice", "-n", "19", "bash", "./run.sh", "--jitconfig", config)
+	args := []string{"nice", "-n", "19", "bash", "./run.sh", "--jitconfig", config}
+	// Test runners start a worker per CPU they see, and on a host with many
+	// cores and little free memory that many workers get the job killed.
+	if cpus := jobCPUs(runtime.NumCPU()); cpus != "" {
+		args = append([]string{"taskset", "-c", cpus}, args...)
+	}
+	cmd := exec.Command(args[0], args[1:]...)
 	cmd.Dir = dir
 	home := os.Getenv("HOME")
 	if acct != nil {
@@ -144,4 +151,13 @@ func (s *Supervisor) jitCommand(dir, config string, acct *account) *exec.Cmd {
 	// pipe open after the runner itself has gone.
 	cmd.WaitDelay = time.Minute
 	return cmd
+}
+
+// jobCPUs is the taskset list of the last four CPUs, or empty when the host
+// has no more than four.
+func jobCPUs(n int) string {
+	if n <= 4 {
+		return ""
+	}
+	return fmt.Sprintf("%d-%d", n-4, n-1)
 }
