@@ -38,7 +38,7 @@ COPY --from=ui /src/web/dist web/dist
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
     go build -trimpath -ldflags="-s -w -X main.version=${VERSION}" -o /out/github-runner ./cmd/github-runner
 
-FROM myoung34/github-runner:2.338.2-ubuntu-noble@sha256:23e3a4a1da30de5b462ad0ae13d901288e803a688075c3b9b5bb79b7148c07fa
+FROM myoung34/github-runner:2.339.0-ubuntu-noble@sha256:322c844ab402cb5214d9c021fccf81eab63cb1a5c78c05d11ae826cf5c2cd30e
 
 LABEL org.opencontainers.image.title="GitHub-Runner" \
       org.opencontainers.image.description="Self-hosted GitHub Actions runners for several repositories in one container" \
