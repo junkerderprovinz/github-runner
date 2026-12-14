@@ -3,8 +3,10 @@
 package runner
 
 import (
+	"io/fs"
 	"os"
 	"path/filepath"
+	"syscall"
 	"testing"
 )
 
@@ -60,4 +62,35 @@ func TestARepositorysFoldersAreClosedToOthers(t *testing.T) {
 			t.Errorf("%s: mode %v, want %v", path, st.Mode().Perm(), want)
 		}
 	}
+}
+
+func TestEveryFolderOfTheFallbackCopyBelongsToTheFallbackUser(t *testing.T) {
+	if os.Geteuid() != 0 {
+		t.Skip("handing folders to another user needs root")
+	}
+	r := newRig(t, "#!/bin/bash\n")
+	home := filepath.Join(r.root, "home")
+	os.Mkdir(filepath.Join(home, "_diag"), 0o755)
+	os.WriteFile(filepath.Join(home, "_diag", "Runner.log"), []byte("x"), 0o644)
+	root := filepath.Join(r.root, "work", "_fallback")
+	dir := filepath.Join(root, "runner")
+
+	if err := r.sup.freshCopy(t.Context(), root, dir, &account{uid: 65534, gid: 65534}); err != nil {
+		t.Fatal(err)
+	}
+
+	filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			t.Fatal(err)
+		}
+		info, _ := d.Info()
+		st := info.Sys().(*syscall.Stat_t)
+		switch {
+		case d.IsDir() && st.Uid != 65534:
+			t.Errorf("the folder %s belongs to %d", p, st.Uid)
+		case !d.IsDir() && st.Uid != 0:
+			t.Errorf("the file %s belongs to %d", p, st.Uid)
+		}
+		return nil
+	})
 }

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"os/user"
@@ -83,8 +84,8 @@ func (s *Supervisor) RunJIT(ctx context.Context, repo, config string, started fu
 
 // freshCopy gives every job a new copy of the runner, so nothing a job
 // changed reaches the next one. The files are hard links that stay root's,
-// while the folder belongs to the fallback user, so the runner can write its
-// settings and work folder there.
+// while the folders belong to the fallback user, so the runner can write its
+// settings, logs and work folder there.
 func (s *Supervisor) freshCopy(ctx context.Context, root, dir string, acct *account) error {
 	if err := os.RemoveAll(dir); err != nil {
 		return err
@@ -105,12 +106,17 @@ func (s *Supervisor) freshCopy(ctx context.Context, root, dir string, acct *acco
 	if acct == nil {
 		return nil
 	}
-	for _, p := range []string{root, dir} {
-		if err := os.Chown(p, int(acct.uid), int(acct.gid)); err != nil {
+	if err := os.Chown(root, int(acct.uid), int(acct.gid)); err != nil {
+		return err
+	}
+	// cp makes every folder anew and keeps its owner, so a folder root made in
+	// the runner's home, such as _diag, would stay closed to the runner.
+	return filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || !d.IsDir() {
 			return err
 		}
-	}
-	return nil
+		return os.Chown(p, int(acct.uid), int(acct.gid))
+	})
 }
 
 // jitCommand builds the runner's command. Its environment is a short list,

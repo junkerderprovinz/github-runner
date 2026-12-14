@@ -65,6 +65,10 @@ jobs:
       - name: go test
         run: go test -race -count=1 ./...
 
+      # The fallback runner's folders change owner, which only root may do.
+      - name: go test as root
+        run: sudo env "PATH=${PATH}" "GOCACHE=${RUNNER_TEMP}/gocache-root" "GOMODCACHE=$(go env GOMODCACHE)" go test -count=1 -run 'Fallback' ./internal/runner/
+
       - name: Type-check and build the web interface
         working-directory: web
         run: |
