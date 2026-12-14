@@ -9,6 +9,8 @@ import (
 // development, where the runner's process tree goes down at once.
 func ownGroup(*exec.Cmd) {}
 
+func runAs(*exec.Cmd, uint32, uint32) {}
+
 func terminate(cmd *exec.Cmd) error {
 	return kill(cmd)
 }

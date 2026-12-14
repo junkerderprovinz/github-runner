@@ -63,6 +63,10 @@ RUN apt-get update \
       libxkbcommon-x11-0 libxkbfile1 libxrandr2 libxrender1 libxtst6 \
  && rm -rf /var/lib/apt/lists/*
 
+# The fallback runner takes jobs from public repositories. Its user has no
+# sudo and is in none of the groups that reach Docker, the cache or /dev/kvm.
+RUN useradd --create-home --shell /bin/bash --user-group fallback
+
 # CR is stripped so a Windows checkout cannot break the init-log banner.
 COPY .github/assets/banner-raw.txt /usr/local/share/banner-raw.txt
 RUN tr -d '\r' < /usr/local/share/banner-raw.txt > /usr/local/share/banner.txt

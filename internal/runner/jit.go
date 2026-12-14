@@ -1,32 +1,59 @@
 package runner
 
 import (
+	"bytes"
 	"context"
+	"fmt"
 	"os"
+	"os/exec"
+	"os/user"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 )
 
+// account is the user the fallback runner and its jobs run as.
+type account struct {
+	uid, gid uint32
+	home     string
+}
+
+func lookupAccount(name string) (*account, error) {
+	u, err := user.Lookup(name)
+	if err != nil {
+		return nil, err
+	}
+	uid, err := strconv.ParseUint(u.Uid, 10, 32)
+	if err != nil {
+		return nil, err
+	}
+	gid, err := strconv.ParseUint(u.Gid, 10, 32)
+	if err != nil {
+		return nil, err
+	}
+	return &account{uid: uint32(uid), gid: uint32(gid), home: u.HomeDir}, nil
+}
+
 // RunJIT runs a just-in-time runner for one job of repo and returns once it
-// ends. It runs at the lowest CPU priority, so the persistent runners come
-// first, and with the hook that refuses untrusted events.
+// ends. The runner runs as the fallback user, at the lowest CPU priority, with
+// a short environment and the hook that refuses untrusted events.
 func (s *Supervisor) RunJIT(ctx context.Context, repo, config string, started func(job string)) error {
-	asRoot := s.cfg.Get().RunAsRoot
-	dir := filepath.Join(s.paths.Runners, "_fallback")
-	// The work folder is the runner's default, _work inside its copy, since
-	// the just-in-time config already names it. Every job starts with an
-	// empty one, whichever repository the last job came from.
-	r := &runner{name: repo, dir: dir, work: filepath.Join(dir, "_work")}
-	os.RemoveAll(r.work)
-	defer os.RemoveAll(r.work)
-	if err := s.prepare(ctx, r, asRoot); err != nil {
+	var acct *account
+	if s.paths.FallbackUser != "" {
+		var err error
+		if acct, err = lookupAccount(s.paths.FallbackUser); err != nil {
+			return fmt.Errorf("the user %s for the fallback runner is missing: %w", s.paths.FallbackUser, err)
+		}
+	}
+	root := filepath.Join(s.paths.Work, "_fallback")
+	dir := filepath.Join(root, "runner")
+	if err := s.freshCopy(ctx, root, dir, acct); err != nil {
 		return err
 	}
-	forget(dir)
+	defer os.RemoveAll(dir)
 
-	cmd := s.command(context.Background(), dir, asRoot, "nice", "-n", "19", "bash", "./run.sh", "--jitconfig", config)
-	cmd.Env = append(cmd.Env, "ACTIONS_RUNNER_HOOK_JOB_STARTED="+s.paths.Hook)
+	cmd := s.jitCommand(dir, config, acct)
 	lines := &lineWriter{emit: func(line string) {
 		line = strings.TrimRight(line, "\r")
 		if strings.TrimSpace(line) == "" {
@@ -38,7 +65,6 @@ func (s *Supervisor) RunJIT(ctx context.Context, repo, config string, started fu
 		}
 	}}
 	cmd.Stdout, cmd.Stderr = lines, lines
-	cmd.WaitDelay = time.Minute
 	if err := cmd.Start(); err != nil {
 		return err
 	}
@@ -53,4 +79,63 @@ func (s *Supervisor) RunJIT(ctx context.Context, repo, config string, started fu
 	}
 	lines.flush()
 	return err
+}
+
+// freshCopy gives every job a new copy of the runner, so nothing a job
+// changed reaches the next one. The files are hard links that stay root's,
+// while the folder belongs to the fallback user, so the runner can write its
+// settings and work folder there.
+func (s *Supervisor) freshCopy(ctx context.Context, root, dir string, acct *account) error {
+	if err := os.RemoveAll(dir); err != nil {
+		return err
+	}
+	if err := os.MkdirAll(root, 0o700); err != nil {
+		return err
+	}
+	if out, err := exec.CommandContext(ctx, "cp", "-al", s.paths.Home, dir).CombinedOutput(); err != nil {
+		return fmt.Errorf("the runner cannot be copied: %s", bytes.TrimSpace(out))
+	}
+	if err := os.Chmod(root, 0o700); err != nil {
+		return err
+	}
+	// The persistent runners share the cache, the fallback user does not.
+	if st, err := os.Stat(s.paths.Cache); err == nil {
+		os.Chmod(s.paths.Cache, st.Mode().Perm()&^0o007)
+	}
+	if acct == nil {
+		return nil
+	}
+	for _, p := range []string{root, dir} {
+		if err := os.Chown(p, int(acct.uid), int(acct.gid)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// jitCommand builds the runner's command. Its environment is a short list,
+// so a job never sees the token or the settings the container was started
+// with.
+func (s *Supervisor) jitCommand(dir, config string, acct *account) *exec.Cmd {
+	cmd := exec.Command("nice", "-n", "19", "bash", "./run.sh", "--jitconfig", config)
+	cmd.Dir = dir
+	home := os.Getenv("HOME")
+	if acct != nil {
+		home = acct.home
+	}
+	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + home}
+	for _, k := range []string{"LANG", "TZ"} {
+		if v := os.Getenv(k); v != "" {
+			cmd.Env = append(cmd.Env, k+"="+v)
+		}
+	}
+	cmd.Env = append(cmd.Env, "ACTIONS_RUNNER_HOOK_JOB_STARTED="+s.paths.Hook)
+	ownGroup(cmd)
+	if acct != nil {
+		runAs(cmd, acct.uid, acct.gid)
+	}
+	// Something a job left running in the background can hold the output
+	// pipe open after the runner itself has gone.
+	cmd.WaitDelay = time.Minute
+	return cmd
 }

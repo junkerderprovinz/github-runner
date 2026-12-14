@@ -43,13 +43,14 @@ func main() {
 	api := flag.String("api", "https://api.github.com", "GitHub API")
 	banner := flag.String("banner", "/usr/local/bin/print-banner.sh", "script that prints the init banner")
 	hook := flag.String("hook", "/usr/local/bin/fallback-job-started.sh", "script the fallback runner runs before each job")
+	fallbackUser := flag.String("fallback-user", "fallback", "user the fallback runner and its jobs run as")
 	flag.Parse()
 
 	art := exec.Command(*banner, "GitHub-Runner", "one runner per repository")
 	art.Stdout, art.Stderr = os.Stdout, os.Stderr
 	art.Run()
 	if err := run(*configDir, *api, runner.Paths{
-		Home: *home, Runners: *runners, Work: *work, Cache: *cache, Hook: *hook,
+		Home: *home, Runners: *runners, Work: *work, Cache: *cache, Hook: *hook, FallbackUser: *fallbackUser,
 		History: filepath.Join(*configDir, "history.json"),
 	}); err != nil {
 		fmt.Printf("[github-runner] ERROR: %v\n", err)
@@ -66,6 +67,10 @@ func port() string {
 
 func run(configDir, api string, paths runner.Paths) error {
 	if err := os.MkdirAll(configDir, 0o700); err != nil {
+		return err
+	}
+	// The fallback runner's jobs run as another user and must not reach the token.
+	if err := os.Chmod(configDir, 0o700); err != nil {
 		return err
 	}
 	cfg, notes, err := config.Load(filepath.Join(configDir, "config.json"), os.Getenv, time.Now())

@@ -73,8 +73,10 @@ type Paths struct {
 	Work    string
 	History string
 	Cache   string
-	// Hook is the script a fallback runner runs before each job.
-	Hook string
+	// Hook is the script a fallback runner runs before each job, and
+	// FallbackUser the user it runs as. Without one it runs as this process.
+	Hook         string
+	FallbackUser string
 }
 
 type kick int
@@ -124,8 +126,12 @@ type Supervisor struct {
 }
 
 func New(cfg *config.Store, gh GitHub, paths Paths, out io.Writer) (*Supervisor, error) {
-	if err := os.MkdirAll(paths.Runners, 0o755); err != nil {
-		return nil, err
+	// The runner refuses to start unless it may read every folder above its
+	// own, so these stay open and each runner's folders are closed instead.
+	for _, p := range []string{paths.Runners, paths.Work} {
+		if err := os.MkdirAll(p, 0o755); err != nil {
+			return nil, err
+		}
 	}
 	h, err := openHistory(paths.History, time.Now)
 	if err != nil {
@@ -398,8 +404,15 @@ func (s *Supervisor) prepare(ctx context.Context, r *runner, asRoot bool) error 
 			return fmt.Errorf("the runner cannot be copied: %s", bytes.TrimSpace(out))
 		}
 	}
-	if err := os.MkdirAll(r.work, 0o755); err != nil {
+	if err := os.MkdirAll(r.work, 0o700); err != nil {
 		return err
+	}
+	// The fallback runner's jobs run as another user, who must not read a
+	// private repository's code or its runner's credentials.
+	for _, p := range []string{r.dir, r.work} {
+		if err := os.Chmod(p, 0o700); err != nil {
+			return err
+		}
 	}
 	if !asRoot {
 		if out, err := exec.CommandContext(ctx, "chown", "-R", "runner", r.dir, r.work).CombinedOutput(); err != nil {
