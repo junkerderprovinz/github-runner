@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/junkerderprovinz/github-runner/internal/config"
+	"github.com/junkerderprovinz/github-runner/internal/fallback"
 	"github.com/junkerderprovinz/github-runner/internal/github"
 	"github.com/junkerderprovinz/github-runner/internal/runner"
 	"github.com/junkerderprovinz/github-runner/internal/server"
@@ -31,6 +32,9 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] == "health" {
 		os.Exit(health(os.Stdout))
 	}
+	if len(os.Args) > 1 && os.Args[1] == "job-started" {
+		os.Exit(jobStarted(os.Getenv, os.Stdout))
+	}
 	configDir := flag.String("config", "/config", "folder for config.json and the job history")
 	home := flag.String("runner-home", "/actions-runner", "the runner each repository gets a copy of")
 	runners := flag.String("runners", "/runners", "folder for the copies")
@@ -38,13 +42,14 @@ func main() {
 	cache := flag.String("cache", "/cache", "folder the jobs keep their caches in, handed to the runner user")
 	api := flag.String("api", "https://api.github.com", "GitHub API")
 	banner := flag.String("banner", "/usr/local/bin/print-banner.sh", "script that prints the init banner")
+	hook := flag.String("hook", "/usr/local/bin/fallback-job-started.sh", "script the fallback runner runs before each job")
 	flag.Parse()
 
 	art := exec.Command(*banner, "GitHub-Runner", "one runner per repository")
 	art.Stdout, art.Stderr = os.Stdout, os.Stderr
 	art.Run()
 	if err := run(*configDir, *api, runner.Paths{
-		Home: *home, Runners: *runners, Work: *work, Cache: *cache,
+		Home: *home, Runners: *runners, Work: *work, Cache: *cache, Hook: *hook,
 		History: filepath.Join(*configDir, "history.json"),
 	}); err != nil {
 		fmt.Printf("[github-runner] ERROR: %v\n", err)
@@ -85,9 +90,25 @@ func run(configDir, api string, paths runner.Paths) error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
+	app := server.New(cfg, sup, gh, web.Files(), version)
+	watched := make(chan struct{})
+	fcfg, fnotes := fallbackConfig(os.Getenv, cfg.Get().Owner, cfg.Get().Name)
+	for _, n := range fnotes {
+		sup.Say("%s", n)
+	}
+	if len(fcfg.Repos) > 0 {
+		w := fallback.New(fcfg, gh, sup, sup.Say, func(st fallback.State) { sup.Emit(runner.Event{Type: "fallback", Data: st}) })
+		app.Fallback = w.State
+		go func() {
+			w.Run(ctx)
+			close(watched)
+		}()
+	} else {
+		close(watched)
+	}
 	srv := &http.Server{
 		Addr:              ":" + port(),
-		Handler:           server.New(cfg, sup, gh, web.Files(), version).Handler(),
+		Handler:           app.Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
 		BaseContext:       func(net.Listener) context.Context { return ctx },
 	}
@@ -108,6 +129,7 @@ func run(configDir, api string, paths runner.Paths) error {
 	sup.Say("Stopping.")
 	stop()
 	sup.Stop(cfg.Get().DeregisterOnStop)
+	<-watched
 	shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	srv.Shutdown(shutdown)

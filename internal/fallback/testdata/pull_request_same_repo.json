@@ -1,0 +1,9 @@
+{
+  "action": "opened",
+  "number": 13,
+  "pull_request": {
+    "head": {"ref": "renovate/node-24.x", "repo": {"full_name": "you/site", "fork": false}},
+    "base": {"ref": "main", "repo": {"full_name": "you/site", "fork": false}}
+  },
+  "repository": {"full_name": "you/site"}
+}

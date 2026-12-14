@@ -108,6 +108,13 @@
 .world .a-key-cancelled { box-shadow: inset 0 0 0 3px var(--hair); }
 .world .a-key-run { box-shadow: inset 0 0 0 2px var(--ink); outline: 2px dashed var(--ink); outline-offset: -1px; background: none; }
 
+/* The fallback for public repositories. */
+.world .a-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem 1.5rem; }
+.world .a-facts dt { color: var(--sub); font-size: 13px; font-weight: 600; margin-bottom: .2rem; }
+.world .a-facts dd { font-weight: 600; overflow-wrap: anywhere; }
+.world .a-fallback .a-notice { margin-top: 1rem; }
+.world .a-fallback code { font-family: var(--mono); font-size: 13px; }
+
 /* The timeline: each repository is a line, each finished job a stop. */
 .world .a-rows { display: flex; flex-direction: column; }
 .world .a-row { display: grid; grid-template-columns: 170px 1fr; align-items: center; height: 60px; padding-right: 18px; }

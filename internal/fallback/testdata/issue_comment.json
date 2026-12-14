@@ -1,0 +1,6 @@
+{
+  "action": "created",
+  "issue": {"number": 12, "pull_request": {"url": "https://api.github.com/repos/you/site/pulls/12"}},
+  "comment": {"body": "/test"},
+  "repository": {"full_name": "you/site"}
+}

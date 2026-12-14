@@ -108,8 +108,62 @@ function Overview() {
           <Sign key={r.id} repo={r} />
         ))}
       </section>
+      <FallbackPanel />
       <Timeline />
     </main>
+  )
+}
+
+// The fallback lends this server to public repositories while GitHub's own runners are full.
+function FallbackPanel() {
+  const { fallback: f, now } = useStore()
+  if (!f) return null
+  const here = f.mode === 'fallback'
+  return (
+    <section className="a-panel a-fallback" aria-label="Fallback for public repositories">
+      <header className="a-panel-head">
+        <h2>Fallback for public repositories</h2>
+        <span className="a-muted">
+          {f.repos === 1 ? '1 repository' : `${f.repos} repositories`}, label <code>{f.label}</code>
+        </span>
+      </header>
+      <dl className="a-facts">
+        <div>
+          <dt>New jobs go to</dt>
+          <dd>
+            <span className={here ? 'a-state a-state-busy' : 'a-state'}>
+              <span className="a-state-icon" aria-hidden />
+              {here ? 'This server' : 'GitHub'}
+            </span>{' '}
+            <span className="a-muted num">since {clock(f.since, false)}</span>
+          </dd>
+        </div>
+        <div>
+          <dt>On GitHub</dt>
+          <dd className="num">
+            {f.busy === 1 ? '1 job running' : `${f.busy} jobs running`}
+            {f.wait > 0 && `, longest wait ${duration(f.wait * 1000)}`}
+          </dd>
+        </div>
+        <div>
+          <dt>Runner here</dt>
+          <dd className="num">{f.slot ? `${f.slot.repo}, ${f.slot.job ?? 'waiting for its job'}, ${duration(now - f.slot.since)}` : 'Free'}</dd>
+        </div>
+        <div>
+          <dt>Waiting here</dt>
+          <dd className="num">{f.queue === 1 ? '1 job' : `${f.queue} jobs`}</dd>
+        </div>
+        <div>
+          <dt>Last look</dt>
+          <dd className="num">{f.lastLook ? ago(f.lastLook, now) : 'Not yet'}</dd>
+        </div>
+      </dl>
+      {f.error && (
+        <p className="a-notice" role="alert">
+          {f.error}
+        </p>
+      )}
+    </section>
   )
 }
 

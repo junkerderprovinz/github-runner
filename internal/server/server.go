@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/junkerderprovinz/github-runner/internal/config"
+	"github.com/junkerderprovinz/github-runner/internal/fallback"
 	"github.com/junkerderprovinz/github-runner/internal/github"
 	"github.com/junkerderprovinz/github-runner/internal/meminfo"
 	"github.com/junkerderprovinz/github-runner/internal/runner"
@@ -36,6 +37,10 @@ type Server struct {
 	now      func() time.Time
 	sleep    func(time.Duration)
 	memory   func() (meminfo.Usage, error)
+
+	// Fallback is the state of the fallback for public repositories, nil
+	// when none is set up.
+	Fallback func() fallback.State
 }
 
 func New(cfg *config.Store, sup *runner.Supervisor, gh TokenSource, ui fs.FS, version string) *Server {
@@ -200,6 +205,9 @@ func (s *Server) state(w http.ResponseWriter, r *http.Request) {
 	}
 	if m, err := s.memory(); err == nil {
 		state["memory"] = m
+	}
+	if s.Fallback != nil {
+		state["fallback"] = s.Fallback()
 	}
 	reply(w, http.StatusOK, state)
 }

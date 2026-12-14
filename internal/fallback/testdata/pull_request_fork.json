@@ -1,0 +1,9 @@
+{
+  "action": "synchronize",
+  "number": 12,
+  "pull_request": {
+    "head": {"ref": "main", "repo": {"full_name": "stranger/site", "fork": true}},
+    "base": {"ref": "main", "repo": {"full_name": "you/site", "fork": false}}
+  },
+  "repository": {"full_name": "you/site"}
+}

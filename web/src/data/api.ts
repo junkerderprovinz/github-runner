@@ -1,4 +1,4 @@
-import { nextId, serverTime, set, setSkew, toast, type Job, type LogLine, type Memory, type Repo, type Settings } from './store'
+import { nextId, serverTime, set, setSkew, toast, type Fallback, type Job, type LogLine, type Memory, type Repo, type Settings } from './store'
 
 interface WireJob {
   id: number
@@ -26,6 +26,12 @@ interface WireRepo {
   job?: WireJob
 }
 
+interface WireFallback extends Omit<Fallback, 'since' | 'slot' | 'lastLook'> {
+  since: string
+  slot?: { repo: string; job?: string; since: string }
+  lastLook?: string
+}
+
 interface WireLine {
   at: string
   text: string
@@ -45,6 +51,13 @@ const toRepo = (r: WireRepo): Repo => ({
   backAt: serverTime(r.backAt),
   job: r.job && toJob(r.job),
   ownLabels: r.labels,
+})
+
+const toFallback = (f: WireFallback): Fallback => ({
+  ...f,
+  since: serverTime(f.since)!,
+  slot: f.slot && { ...f.slot, since: serverTime(f.slot.since)! },
+  lastLook: serverTime(f.lastLook),
 })
 
 const toLine = (l: WireLine): LogLine => ({ id: nextId(), at: serverTime(l.at)!, text: l.text, tone: l.tone })
@@ -81,9 +94,9 @@ function lock() {
 }
 
 async function load() {
-  const s = await call<{ version: string; runnerVersion: string; now: string; settings: Settings; repos: WireRepo[]; jobs: WireJob[]; memory?: Memory }>('GET', 'state')
+  const s = await call<{ version: string; runnerVersion: string; now: string; settings: Settings; repos: WireRepo[]; jobs: WireJob[]; memory?: Memory; fallback?: WireFallback }>('GET', 'state')
   setSkew(s.now)
-  set({ phase: 'ready', version: s.version, runnerVersion: s.runnerVersion, settings: s.settings, repos: s.repos.map(toRepo), jobs: s.jobs.map(toJob), logs: {}, memory: s.memory })
+  set({ phase: 'ready', version: s.version, runnerVersion: s.runnerVersion, settings: s.settings, repos: s.repos.map(toRepo), jobs: s.jobs.map(toJob), logs: {}, memory: s.memory, fallback: s.fallback && toFallback(s.fallback) })
 }
 
 function upsertJob(job: Job) {
@@ -122,6 +135,7 @@ function listen() {
   })
   events.addEventListener('settings', (e) => set({ settings: JSON.parse(e.data) }))
   events.addEventListener('memory', (e) => set({ memory: JSON.parse(e.data) }))
+  events.addEventListener('fallback', (e) => set({ fallback: toFallback(JSON.parse(e.data)) }))
 }
 
 export async function start() {

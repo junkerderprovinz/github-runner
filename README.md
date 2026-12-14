@@ -102,6 +102,7 @@ The repository names in these pictures are made up.
 - **Docker in your jobs.** Mount the Docker socket and the runners can build images and start containers, as in GitHub's own runners.
 - **Root or not.** The runners run as root by default, like the upstream image. With `RUN_AS_ROOT=false` they run as the unprivileged `runner` user. `RUN_AS_ROOT=false` does not keep jobs away from the token: like the upstream image, the `runner` user may use sudo without a password, and with the Docker socket mapped it controls the host's Docker as well. Only run workflows you trust.
 - **Android emulators.** Pass `/dev/kvm` to the container and the emulator for instrumented tests runs with hardware acceleration, also as the `runner` user and without privileged mode.
+- **A fallback for public repositories.** GitHub runs at most 20 jobs at a time for a personal account. While they are all taken, the Linux jobs of the public repositories you list come to this server instead, one at a time, and only those that a push, a release, a manual or scheduled run or a pull request from a branch of the same repository started.
 - **Healthy means listening.** The health check turns red as soon as one of the listed repositories has no runner waiting for jobs.
 - **Built on [myoung34/github-runner](https://github.com/myoung34/docker-github-actions-runner).** The runner, its tools and its updates come from there. This image adds the service that runs several of them and the web interface.
 
@@ -111,7 +112,7 @@ The repository names in these pictures are made up.
 
 You need a personal access token that may manage runners in every repository you list:
 
-- **Fine-grained token:** repository access to those repositories, permission **Administration: Read and write**.
+- **Fine-grained token:** repository access to those repositories, permission **Administration: Read and write**. The [fallback](#fallback-for-public-repositories) also needs **Variables: Read and write** and **Actions: Read** on its repositories.
 - **Classic token:** the `repo` scope.
 
 On Unraid, install GitHub-Runner from [Community Applications](https://ca.unraid.net/apps?q=github-runner) and open its WebUI. Anywhere else, one container is enough:
@@ -141,10 +142,17 @@ The settings live in `/config/config.json`, next to the job history. On the very
 | `DEREGISTER_ON_STOP` | `true` | `false` keeps the runners registered while the container is stopped. |
 | `RETRY_SECONDS` | `300` | How long to wait before trying a repository again that failed. |
 | `WEBUI_PORT` | `8080` | Port of the web interface inside the container. |
+| `FALLBACK_REPOS` | | Public repositories for the [fallback](#fallback-for-public-repositories), written like `RUNNER_REPOS`. Empty turns it off. |
+| `FALLBACK_LABEL` | `fallback` | Label of the fallback runner, and the value the variable gets. |
+| `FALLBACK_VARIABLE` | `CI_RUNNER` | Name of the Actions variable set in those repositories. |
+| `FALLBACK_BUSY` | `18` | How many jobs at once on GitHub's runners count as full. |
+| `FALLBACK_WAIT` | `120` | How many seconds a job may wait for one of GitHub's runners. |
+
+The `FALLBACK_` variables are read at every start and never saved, so the container settings are where you change them.
 
 Give the container a minute to stop (`--stop-timeout 60`, already set in the Unraid template). Removing the runners takes a moment per repository, and Docker's default of ten seconds can cut that short with many of them.
 
-A self-hosted runner runs whatever the workflow in that repository tells it to. Use it for your own repositories, not for public ones where strangers can open pull requests.
+A self-hosted runner runs whatever the workflow in that repository tells it to. Use it for your own repositories, not for public ones where strangers can open pull requests. The fallback below is the one exception, because it only takes jobs that someone with write access started.
 
 The web interface has no password until you set one under **Settings → Security**, so anyone who can reach port 8080 can use it, under any address. Keep the port inside your home network, or set a password before you put it behind a reverse proxy with a public domain. Only a hash of the password is stored, and the token never leaves the container: the page shows its last four characters and nothing more.
 
@@ -165,6 +173,28 @@ The work folders and the home folder live inside the container and are gone when
 ```
 
 The jobs see these variables, so `sdkmanager`, `android-actions/setup-android` and Gradle install into that folder once and find everything there on the next run. `ANDROID_USER_HOME` keeps the emulators you create (the AVDs) there as well. With `RUN_AS_ROOT=false`, GitHub-Runner gives `/cache` to the `runner` user before a runner starts, so a new folder needs no `chown`. It only touches `/cache`: `/config`, which holds the token, stays root's.
+
+### Fallback for public repositories
+
+GitHub runs at most 20 jobs at a time for a personal account, across all its repositories. A release or a wave of dependency updates fills them quickly, and the rest wait in the queue. The fallback lends this server to your public repositories while that lasts.
+
+Every two and a half minutes GitHub-Runner looks at the runs of the repositories in `FALLBACK_REPOS`. Once 18 jobs run on GitHub's runners, or one has waited there for more than two minutes, it sets the Actions variable `CI_RUNNER` in each of these repositories to the fallback label. When fewer than 15 run and none waits that long, it deletes the variable again. Stopping the container deletes it as well, and so does the first look after a start, in case the container crashed.
+
+A workflow sends a job to the fallback by reading the variable in `runs-on`:
+
+```yaml
+jobs:
+  test:
+    runs-on: ${{ (contains(fromJSON('["push", "release", "workflow_dispatch", "schedule"]'), github.event_name) || github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || 'ubuntu-latest' }}
+```
+
+Without the variable, and for any other event, the job runs on `ubuntu-latest` as before. Leave `runs-on` as it is in jobs that need Windows, macOS or ARM, in jobs with `container:`, and in jobs that hand the work folder to `docker run -v`: that folder lives inside this container, where the host's Docker cannot see it.
+
+A job with the fallback label gets a just-in-time runner, registered for its repository alone and removed by GitHub once the job is done. One runs at a time, at the lowest CPU priority, in a work folder that is emptied after every job. The next job waits for it, and once two jobs are waiting, new ones stay on GitHub even while GitHub is full. A runner that has no job after five minutes is stopped and removed. The **Lines** page shows where new jobs go, how busy GitHub is and what the fallback runner is doing.
+
+Pull requests from forks never run here. The `runs-on` line above keeps them on GitHub, GitHub-Runner starts no runner for them, and a hook fails a job before its first step unless a push, a release, a manual or scheduled run or a pull request from a branch of the same repository started it. That keeps out `pull_request_target`, comments and `workflow_run` as well.
+
+Each look costs two requests per repository and one per run that is queued or in progress. GitHub does not count an answer that has not changed against the rate limit, so a quiet account costs almost nothing. If fewer than 500 requests are left, GitHub-Runner stops looking until the limit resets.
 
 ### Other Docker hosts
 

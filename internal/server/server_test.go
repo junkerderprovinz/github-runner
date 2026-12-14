@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/junkerderprovinz/github-runner/internal/config"
+	"github.com/junkerderprovinz/github-runner/internal/fallback"
 	"github.com/junkerderprovinz/github-runner/internal/github"
 	"github.com/junkerderprovinz/github-runner/internal/meminfo"
 	"github.com/junkerderprovinz/github-runner/internal/runner"
@@ -152,6 +153,28 @@ func TestAFreshInstallSendsAnEmptyJobList(t *testing.T) {
 	s := newSite(t, nil)
 	if code, body := call(t, client(t), "GET", s.url+"/api/state", ""); code != 200 || !strings.Contains(body, `"jobs":[]`) {
 		t.Fatalf("%d %s", code, body)
+	}
+}
+
+func TestTheStateShowsTheFallback(t *testing.T) {
+	since := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	s := newSite(t, nil, func(app *Server) {
+		app.Fallback = func() fallback.State {
+			return fallback.State{Mode: fallback.ModeFallback, Since: since, Label: "fallback", Repos: 47, Busy: 19,
+				Slot: &fallback.Slot{Repo: "you/site", Job: "e2e", Since: since}}
+		}
+	})
+	_, body := call(t, client(t), "GET", s.url+"/api/state", "")
+	want := `"fallback":{"mode":"fallback","since":"2026-12-01T10:00:00Z","label":"fallback","repos":47,"busy":19,"wait":0,"queue":0,"slot":{"repo":"you/site","job":"e2e","since":"2026-12-01T10:00:00Z"}}`
+	if !strings.Contains(body, want) {
+		t.Errorf("state: %s", body)
+	}
+}
+
+func TestWithoutAFallbackTheStateLeavesItOut(t *testing.T) {
+	s := newSite(t, nil)
+	if _, body := call(t, client(t), "GET", s.url+"/api/state", ""); strings.Contains(body, "fallback") {
+		t.Errorf("state: %s", body)
 	}
 }
 

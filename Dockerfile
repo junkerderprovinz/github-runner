@@ -69,7 +69,7 @@ RUN tr -d '\r' < /usr/local/share/banner-raw.txt > /usr/local/share/banner.txt
 
 COPY rootfs/ /
 COPY --from=build /out/github-runner /usr/local/bin/github-runner
-RUN chmod +x /usr/local/bin/print-banner.sh
+RUN chmod +x /usr/local/bin/print-banner.sh /usr/local/bin/fallback-job-started.sh
 
 EXPOSE 8080
 VOLUME /config

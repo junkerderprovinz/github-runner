@@ -55,6 +55,19 @@ export interface Memory {
   limit: number
 }
 
+export interface Fallback {
+  mode: 'github' | 'fallback'
+  since: number
+  label: string
+  repos: number
+  busy: number
+  wait: number
+  queue: number
+  slot?: { repo: string; job?: string; since: number }
+  lastLook?: number
+  error?: string
+}
+
 export interface Toast {
   id: number
   text: string
@@ -74,6 +87,7 @@ export interface State {
   version: string
   runnerVersion: string
   memory?: Memory
+  fallback?: Fallback
   theme: Theme
   motion: Motion
   toasts: Toast[]
