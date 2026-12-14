@@ -73,6 +73,8 @@ type Paths struct {
 	Work    string
 	History string
 	Cache   string
+	// Hook is the script a fallback runner runs before each job.
+	Hook string
 }
 
 type kick int
@@ -427,13 +429,17 @@ func (s *Supervisor) deregister(ctx context.Context, r *runner) {
 	} else if s.script(ctx, r, s.cfg.Get().RunAsRoot, "./config.sh", "remove", "--token", token) == nil {
 		s.logf(r, "", "registration removed.")
 	}
+	forget(r.dir)
+}
+
+// forget deletes the files that hold a runner's registration.
+func forget(dir string) {
 	for _, f := range []string{".runner", ".credentials", ".credentials_rsaparams"} {
-		os.Remove(filepath.Join(r.dir, f))
+		os.Remove(filepath.Join(dir, f))
 	}
 }
 
-func (s *Supervisor) command(ctx context.Context, dir string, asRoot bool, args ...string) *exec.Cmd {
-	argv := append([]string{"bash"}, args...)
+func (s *Supervisor) command(ctx context.Context, dir string, asRoot bool, argv ...string) *exec.Cmd {
 	if !asRoot {
 		argv = append([]string{"gosu", "runner"}, argv...)
 	}
@@ -448,7 +454,7 @@ func (s *Supervisor) command(ctx context.Context, dir string, asRoot bool, args 
 // script runs config.sh. Its output stays quiet, its complaints go to the
 // log.
 func (s *Supervisor) script(ctx context.Context, r *runner, asRoot bool, args ...string) error {
-	cmd := s.command(ctx, r.dir, asRoot, args...)
+	cmd := s.command(ctx, r.dir, asRoot, append([]string{"bash"}, args...)...)
 	errs := &lineWriter{emit: func(line string) {
 		if strings.TrimSpace(line) != "" {
 			s.print("[" + r.name + "] " + line)
@@ -464,7 +470,7 @@ func (s *Supervisor) script(ctx context.Context, r *runner, asRoot bool, args ..
 // run starts run.sh and returns when it ends or a kick or the end of ctx
 // stopped it. It returns the kick, if one did.
 func (s *Supervisor) run(ctx context.Context, r *runner) kick {
-	cmd := s.command(context.Background(), r.dir, s.cfg.Get().RunAsRoot, "./run.sh")
+	cmd := s.command(context.Background(), r.dir, s.cfg.Get().RunAsRoot, "bash", "./run.sh")
 	lines := &lineWriter{emit: func(line string) { s.runnerLine(ctx, r, line) }}
 	cmd.Stdout, cmd.Stderr = lines, lines
 	// Something a job left running in the background can hold the output
