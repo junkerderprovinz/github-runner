@@ -18,7 +18,7 @@
 
 # The web interface is the same for every architecture, so it is built once on
 # the build host.
-FROM --platform=$BUILDPLATFORM node:24.24.0-slim@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8 AS ui
+FROM --platform=$BUILDPLATFORM node:24.24.0-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202 AS ui
 WORKDIR /src/web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci --no-audit --no-fund
