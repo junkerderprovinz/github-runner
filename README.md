@@ -6,7 +6,6 @@
 <p align="center">
   <a href="https://github.com/junkerderprovinz/github-runner/actions/workflows/build.yml"><img src="https://img.shields.io/github/actions/workflow/status/junkerderprovinz/github-runner/build.yml?branch=main&label=Build&style=for-the-badge&logo=githubactions&logoColor=white" alt="Build" height="36"></a>&nbsp;
   <a href="https://github.com/myoung34/docker-github-actions-runner"><img src="https://img.shields.io/badge/Upstream-myoung34-db61a2?style=for-the-badge&logo=docker&logoColor=white" alt="Upstream myoung34/github-runner" height="36"></a>&nbsp;
-  <a href="https://ca.unraid.net/apps/github-runner-1xjpw8l1gzitg1"><img src="https://img.shields.io/badge/Unraid-Template-f15a2c?style=for-the-badge&logo=unraid&logoColor=white" alt="Unraid" height="36"></a>&nbsp;
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-yellow?style=for-the-badge&logo=gnu&logoColor=white" alt="License" height="36"></a>
 </p>
 
