@@ -78,15 +78,19 @@ If it has earned a place on your server or computer, toss a coin to your knight:
 
 The repository names in these pictures are made up.
 
-<p align="center">
-  <img src=".github/assets/screenshots/github-runner-2.png" alt="The web interface: one card per repository with its state, and below a line per repository with the jobs of the last two hours as stops" width="100%">
-  <br><em>The web interface: two runners at work, two waiting, and one repository the token may not manage</em>
-</p>
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/junkerderprovinz/github-runner/main/.github/assets/screenshots/github-runner-2.png"><img src="https://raw.githubusercontent.com/junkerderprovinz/github-runner/main/.github/assets/screenshots/github-runner-2-light.png" alt="The web interface of GitHub-Runner with two runners at work, one online and one repository whose token was refused, above a timeline of the last two hours" width="100%"></picture></p>
 
-<p align="center">
-  <img src=".github/assets/screenshots/github-runner-1.png" alt="The container log after a start: the banner, then three repositories each registered and listening for jobs" width="100%">
-  <br><em>The log after a start with three repositories: each one gets its own runner, all listening for jobs</em>
-</p>
+### See who is working
+
+Every repository has its own line, with the running job on top and the last two hours below. If GitHub refuses a token, you see that here too.
+
+<br>
+
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/junkerderprovinz/github-runner/main/.github/assets/screenshots/github-runner-1.png"><img src="https://raw.githubusercontent.com/junkerderprovinz/github-runner/main/.github/assets/screenshots/github-runner-1-light.png" alt="The container log of GitHub-Runner with four repositories registered and connected, two jobs started and one finished" width="100%"></picture></p>
+
+### One runner for each repository
+
+List your repositories and start the container. Each one gets its own runner, and the log tells you when it is ready for jobs.
 
 <br>
 
