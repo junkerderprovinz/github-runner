@@ -208,12 +208,15 @@ function Sign({ repo }: { repo: Repo }) {
 
 const SPAN = 2 * 3_600_000
 
+// A time closer than this to "now" would run into it on the axis.
+const NOW_ROOM = 10 * 60_000
+
 function Timeline() {
   const { repos, jobs, now } = useStore()
   const from = now - SPAN
   const x = (t: number) => `${Math.max(0, ((t - from) / SPAN) * 100)}%`
   const ticks: number[] = []
-  for (let t = Math.ceil(from / 1_800_000) * 1_800_000; t <= now; t += 1_800_000) ticks.push(t)
+  for (let t = Math.ceil(from / 1_800_000) * 1_800_000; t <= now - NOW_ROOM; t += 1_800_000) ticks.push(t)
   return (
     <section className="a-panel a-timeline" aria-label="Jobs in the last two hours">
       <header className="a-panel-head">
