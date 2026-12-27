@@ -78,19 +78,17 @@ If it has earned a place on your server or computer, toss a coin to your knight:
 
 The repository names in these pictures are made up.
 
-<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/junkerderprovinz/github-runner/main/.github/assets/screenshots/github-runner-2.png"><img src="https://raw.githubusercontent.com/junkerderprovinz/github-runner/main/.github/assets/screenshots/github-runner-2-light.png" alt="The web interface of GitHub-Runner with two runners at work, one online and one repository whose token was refused, above a timeline of the last two hours" width="100%"></picture></p>
+<p align="center">
+  <picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/junkerderprovinz/github-runner/main/.github/assets/screenshots/github-runner-2.png"><img src="https://raw.githubusercontent.com/junkerderprovinz/github-runner/main/.github/assets/screenshots/github-runner-2-light.png" alt="The web interface of GitHub-Runner with two runners at work, one online and one repository whose token was refused, above a timeline of the last two hours" width="100%"></picture><br>
+  Every repository has its own line, with the running job on top and the last two hours below.
+</p>
 
-### See who is working
+<br><br>
 
-Every repository has its own line, with the running job on top and the last two hours below. If GitHub refuses a token, you see that here too.
-
-<br>
-
-<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/junkerderprovinz/github-runner/main/.github/assets/screenshots/github-runner-1.png"><img src="https://raw.githubusercontent.com/junkerderprovinz/github-runner/main/.github/assets/screenshots/github-runner-1-light.png" alt="The container log of GitHub-Runner with four repositories registered and connected, two jobs started and one finished" width="100%"></picture></p>
-
-### One runner for each repository
-
-List your repositories and start the container. Each one gets its own runner, and the log tells you when it is ready for jobs.
+<p align="center">
+  <picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/junkerderprovinz/github-runner/main/.github/assets/screenshots/github-runner-1.png"><img src="https://raw.githubusercontent.com/junkerderprovinz/github-runner/main/.github/assets/screenshots/github-runner-1-light.png" alt="The container log of GitHub-Runner with four repositories registered and connected, two jobs started and one finished" width="100%"></picture><br>
+  Each repository gets its own runner, and the container log tells you when it is ready for jobs.
+</p>
 
 <br>
 
