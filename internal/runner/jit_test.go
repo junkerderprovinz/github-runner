@@ -83,7 +83,7 @@ func TestAJITJobSeesNoneOfTheContainersEnvironment(t *testing.T) {
 	for _, kv := range cmd.Env {
 		keys = append(keys, strings.SplitN(kv, "=", 2)[0])
 	}
-	if got := strings.Join(keys, " "); got != "PATH HOME LANG ACTIONS_RUNNER_HOOK_JOB_STARTED" {
+	if got := strings.Join(keys, " "); got != "PATH HOME TMPDIR LANG ACTIONS_RUNNER_HOOK_JOB_STARTED" {
 		t.Errorf("environment: %s", got)
 	}
 	if !slices.Contains(cmd.Env, "ACTIONS_RUNNER_HOOK_JOB_STARTED=/hook.sh") {

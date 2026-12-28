@@ -11,6 +11,8 @@ func ownGroup(*exec.Cmd) {}
 
 func runAs(*exec.Cmd, uint32, uint32) {}
 
+func clearLeftovers(*account) error { return nil }
+
 func terminate(cmd *exec.Cmd) error {
 	return kill(cmd)
 }

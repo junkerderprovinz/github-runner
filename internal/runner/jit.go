@@ -47,6 +47,9 @@ func (s *Supervisor) RunJIT(ctx context.Context, repo, config string, started fu
 		if acct, err = lookupAccount(s.paths.FallbackUser); err != nil {
 			return fmt.Errorf("the user %s for the fallback runner is missing: %w", s.paths.FallbackUser, err)
 		}
+		if err := clearLeftovers(acct); err != nil {
+			return fmt.Errorf("what the last job left behind cannot be removed: %w", err)
+		}
 	}
 	root := filepath.Join(s.paths.Work, "_fallback")
 	dir := filepath.Join(root, "runner")
@@ -54,6 +57,13 @@ func (s *Supervisor) RunJIT(ctx context.Context, repo, config string, started fu
 		return err
 	}
 	defer os.RemoveAll(dir)
+	if acct != nil {
+		defer func() {
+			if err := clearLeftovers(acct); err != nil {
+				s.Say("What the last fallback job left behind cannot be removed: %v.", err)
+			}
+		}()
+	}
 
 	cmd := s.jitCommand(dir, config, acct)
 	lines := &lineWriter{emit: func(line string) {
@@ -83,22 +93,19 @@ func (s *Supervisor) RunJIT(ctx context.Context, repo, config string, started fu
 	return err
 }
 
-// freshCopy gives every job a new copy of the runner, so nothing a job
-// changed reaches the next one. The files are hard links that stay root's,
-// while the folders belong to the fallback user, so the runner can write its
-// settings, logs and work folder there.
+// freshCopy gives every job a new copy of the runner and an empty temp folder,
+// so nothing a job changed reaches the next one. The files are hard links that
+// stay root's, while the folders belong to the fallback user, so the runner
+// can write its settings, logs and work folder there.
 func (s *Supervisor) freshCopy(ctx context.Context, root, dir string, acct *account) error {
-	if err := os.RemoveAll(dir); err != nil {
+	if err := os.RemoveAll(root); err != nil {
 		return err
 	}
-	if err := os.MkdirAll(root, 0o700); err != nil {
+	if err := os.MkdirAll(filepath.Join(root, "tmp"), 0o700); err != nil {
 		return err
 	}
 	if out, err := exec.CommandContext(ctx, "cp", "-al", s.paths.Home, dir).CombinedOutput(); err != nil {
 		return fmt.Errorf("the runner cannot be copied: %s", bytes.TrimSpace(out))
-	}
-	if err := os.Chmod(root, 0o700); err != nil {
-		return err
 	}
 	// The persistent runners share the cache, the fallback user does not.
 	if st, err := os.Stat(s.paths.Cache); err == nil {
@@ -107,12 +114,9 @@ func (s *Supervisor) freshCopy(ctx context.Context, root, dir string, acct *acco
 	if acct == nil {
 		return nil
 	}
-	if err := os.Chown(root, int(acct.uid), int(acct.gid)); err != nil {
-		return err
-	}
 	// cp makes every folder anew and keeps its owner, so a folder root made in
 	// the runner's home, such as _diag, would stay closed to the runner.
-	return filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+	return filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil || !d.IsDir() {
 			return err
 		}
@@ -136,7 +140,7 @@ func (s *Supervisor) jitCommand(dir, config string, acct *account) *exec.Cmd {
 	if acct != nil {
 		home = acct.home
 	}
-	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + home}
+	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + home, "TMPDIR=" + filepath.Join(filepath.Dir(dir), "tmp")}
 	for _, k := range []string{"LANG", "TZ"} {
 		if v := os.Getenv(k); v != "" {
 			cmd.Env = append(cmd.Env, k+"="+v)

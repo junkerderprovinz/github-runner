@@ -286,6 +286,19 @@ jobs:
           fi
           echo "The runner user owns /cache and still cannot read the token."
 
+      # Between two jobs the service clears the folders in sharedDirs
+      # (internal/runner/leftovers_unix.go). A newer base image can bring
+      # another place the fallback user may write to.
+      - name: "Smoke test: the fallback user writes only where the service cleans up"
+        if: steps.check.outputs.skip != 'true'
+        run: |
+          set -euo pipefail
+          found=$(docker run --rm --user fallback --entrypoint find github-runner:smoke-amd64 \
+            / -xdev -path /home/fallback -prune -o '!' -type l -writable -print 2>/dev/null || true)
+          grep -qx /tmp <<< "${found}" || { echo "::error::The search did not run"; exit 1; }
+          extra=$(grep -vxE '/tmp|/var/tmp|/run/lock|/var/lib/php/sessions' <<< "${found}" || true)
+          [ -z "${extra}" ] || { echo "::error::The fallback user can also write to: ${extra//$'\n'/ }"; exit 1; }
+
       # Registers a runner in each test repository, waits until GitHub shows
       # them online, removes one and adds it again through the web interface's
       # API, and checks that a stop removes them all. The runners carry only the

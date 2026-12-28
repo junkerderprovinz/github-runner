@@ -66,7 +66,10 @@ RUN apt-get update \
 
 # The fallback runner takes jobs from public repositories. Its user has no
 # sudo and is in none of the groups that reach Docker, the cache or /dev/kvm.
-RUN useradd --create-home --shell /bin/bash --user-group fallback
+# It gets no extra user ids either, because the service finds what a job left
+# behind by the user's id.
+RUN useradd --create-home --shell /bin/bash --user-group fallback \
+ && sed -i '/^fallback:/d' /etc/subuid /etc/subgid
 
 # CR is stripped so a Windows checkout cannot break the init-log banner.
 COPY .github/assets/banner-raw.txt /usr/local/share/banner-raw.txt
