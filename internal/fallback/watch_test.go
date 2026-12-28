@@ -177,12 +177,16 @@ func (f *fakeGitHub) jitCount() int {
 type fakeRunner struct {
 	gh     *fakeGitHub
 	idle   bool
+	fail   error
 	mu     sync.Mutex
 	active map[string]chan struct{}
 	ran    []string
 }
 
 func (r *fakeRunner) RunJIT(ctx context.Context, repo, config string, started func(job string)) error {
+	if r.fail != nil {
+		return r.fail
+	}
 	r.mu.Lock()
 	if r.active == nil {
 		r.active = map[string]chan struct{}{}
@@ -464,6 +468,21 @@ func TestARunnerWithoutAJobIsStoppedAndRemoved(t *testing.T) {
 			t.Errorf("removed runners: %v", removed)
 		}
 		if !strings.Contains(log.String(), "got no job") {
+			t.Errorf("log:\n%s", log)
+		}
+	})
+}
+
+func TestARunnerThatCannotStartSaysWhy(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		gh := newFake()
+		w, log := newWatcher(gh, &fakeRunner{gh: gh, fail: errors.New("the disk is full")})
+		gh.addRun("you/site", "queued", "push", "you/site", own("test", time.Now()))
+
+		w.poll(t.Context())
+		w.slots.Wait()
+
+		if !strings.Contains(log.String(), "the disk is full") {
 			t.Errorf("log:\n%s", log)
 		}
 	})

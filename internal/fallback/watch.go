@@ -391,10 +391,10 @@ func (w *Watcher) serve(ctx context.Context, cancel context.CancelFunc, repo str
 	tookJob := w.state.Slot != nil && w.state.Slot.Job != ""
 	w.mu.Unlock()
 	switch {
+	case err != nil && (tookJob || ctx.Err() == nil):
+		w.say("%s: the fallback runner ended: %v.", repo, err)
 	case !tookJob:
 		w.say("%s: the fallback runner got no job and was stopped.", repo)
-	case err != nil:
-		w.say("%s: the fallback runner ended: %v.", repo, err)
 	}
 	// GitHub removes a just-in-time runner after its job. One that got no
 	// job, or was stopped during one, stays registered until removed here.
